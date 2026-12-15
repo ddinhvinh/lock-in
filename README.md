@@ -2,6 +2,14 @@
 
 Ứng dụng Windows giúp chọn tối đa ba việc cho buổi tối. Mọi dữ liệu nằm trên máy. Lock In không cần tài khoản hoặc kết nối mạng khi dùng.
 
+**[Tải bộ cài Windows x64](https://github.com/ddinhvinh/lock-in/releases/latest)** · [Ảnh giao diện và kết quả kiểm thử](docs/KIEM-THU.md)
+
+Trong mục **Assets**, tải tệp `Lock-In-1.0.0-x64-Setup.exe` rồi mở để cài cho tài khoản Windows hiện tại. Bản 1.0.0 chưa ký số. Bạn có thể đối chiếu mã SHA-256 trong [báo cáo kiểm thử](docs/KIEM-THU.md#cài-đặt).
+
+| Chào buổi tối | Soạn ba việc | Đồng hồ tập trung |
+| --- | --- | --- |
+| ![Lời chào và thời lượng mặc định](docs/screens/welcome.png) | ![Chọn việc từ gợi ý](docs/screens/plan.png) | ![Đồng hồ đếm ngược](docs/screens/focus.png) |
+
 ## Dùng hằng ngày
 
 1. Mở **Lock In** trong Start hoặc bấm biểu tượng ổ khóa ở khay hệ thống. Mặc định, ứng dụng nhắc một lần mỗi ngày từ 17 giờ theo giờ địa phương. Chọn **Tối nay nghỉ** để tắt nhắc đến ngày mai.
@@ -20,9 +28,11 @@
 
 ## Build trên Windows x64
 
-Máy này có sẵn công cụ Rust MSVC và Windows SDK cục bộ ở `..\.build`. `scripts/tauri.mjs` tự nhận bộ công cụ này khi chạy lệnh npm. Trên máy khác, dùng Node.js LTS, Rust stable MSVC, Visual Studio Build Tools với C++ và Windows SDK, cùng WebView2 Runtime.
+Cài Git, Node.js LTS, Rust stable MSVC, Visual Studio Build Tools với C++ và Windows SDK, cùng WebView2 Runtime. Nếu máy đã có bộ công cụ cục bộ ở `..\.build`, `scripts/tauri.mjs` sẽ tự nhận khi chạy lệnh npm.
 
 ```powershell
+git clone https://github.com/ddinhvinh/lock-in.git
+cd lock-in
 npm ci
 npm test
 npm run build
@@ -37,5 +47,3 @@ Thoát bản phát triển từ menu khay trước khi chạy bản chính. Đ�
 - Sau khi build bản release và thoát Lock In, `npm run test:native` chạy ứng dụng Windows thật trong hồ sơ thử riêng, dùng Playwright điều khiển WebView2. Kịch bản đầy đủ mất khoảng 5 phút, gồm ba việc một phút, một lần nghỉ tự động, mở lại từ khay, kiểm tra dữ liệu hỏng, chuyển ngày và khởi động nhiều lần. Không thay đổi giờ hệ thống.
 - `scripts/chime.mjs` tạo tệp âm thanh từ hai nốt nhạc. Biểu tượng ứng dụng nằm trong `public/mark.svg`. Hình nền màn chào là `public/evening.svg`.
 - Logic nghiệp vụ ở `src/state.ts`, `src/session.ts`, `src/timer.ts` và `src/suggest.ts`. Giao diện trong `src/screens`. `src/store.ts` kiểm tra dữ liệu và tuần tự hóa thao tác ghi. `src-tauri/src` xử lý tệp, đồng hồ đánh thức ở khay, cửa sổ, âm thanh và đăng ký khởi động.
-
-Xem [kết quả kiểm thử và ảnh giao diện](docs/KIEM-THU.md).
