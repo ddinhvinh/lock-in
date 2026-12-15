@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod storage;
 use std::{sync::Mutex, time::Duration};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -162,7 +163,13 @@ fn main() {
         )
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            ready, park, present, autostart, tray_state
+            ready,
+            park,
+            present,
+            autostart,
+            tray_state,
+            storage::read_data,
+            storage::write_data
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

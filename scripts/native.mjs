@@ -43,7 +43,22 @@ try{
   page=await windowReady();
   await page.locator("button").first().waitFor();
   console.log("Reopened",await page.locator("body").innerText());
-  if(existsSync(join(dir,"data.json"))) console.log(data().version);
+  expect(existsSync(join(dir,"data.json.bak"))).toBe(true);
+  const click = async name=>page.getByRole("button",{name,exact:true}).click();
+  await click("Soạn việc tối nay");
+  await page.locator("#task0").fill("Học tiếng Anh");
+  await page.locator("#task1").fill("Viết báo cáo");
+  await page.locator("#task2").fill("Đọc sách");
+  await page.screenshot({path:join(dir,"plan.png")});
+  await click("Thu xuống khay");await wait(1400);
+  const today = ()=>Object.values(data().days).at(-1);
+  expect(today().tasks[0].title).toBe("Học tiếng Anh");
+  launch();page=await windowReady();
+  await expect(page.locator("#task1")).toHaveValue("Viết báo cáo");
+  await click("Bắt đầu buổi tối");
+  await wait(600);
+  expect(today().status).toBe("in_progress");
+  console.log("PASS: tray, restore, 3 slots, backup, start");
 } finally {
   if(app.exitCode===null) spawnSync("taskkill.exe",["/PID",String(app.pid),"/T","/F"],{windowsHide:true});
 }
