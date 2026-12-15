@@ -52,6 +52,11 @@ fn open(app: &AppHandle, mode: &str) -> tauri::Result<()> {
 }
 
 #[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 fn ready(state: tauri::State<Desktop>) -> String {
     state
         .pending
@@ -175,6 +180,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             ready,
+            quit,
             park,
             present,
             autostart,
@@ -210,7 +216,18 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        if let Some(w) = app
+                            .get_webview_window("main")
+                            .filter(|w| w.is_visible().unwrap_or(false))
+                        {
+                            if w.emit("desktop", "quit").is_err() {
+                                app.exit(0)
+                            }
+                        } else {
+                            app.exit(0)
+                        }
+                    }
                     id => {
                         let _ = open(app, id);
                     }

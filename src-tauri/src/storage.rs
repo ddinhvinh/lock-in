@@ -47,6 +47,9 @@ fn commit(dir: &Path, content: &str, repair: bool) -> io::Result<()> {
     let backup = dir.join("data.json.bak");
     if file.try_exists()? {
         let old = fs::read(&file)?;
+        if !repair && old == content.as_bytes() && backup.try_exists()? {
+            return Ok(());
+        }
         if repair {
             replace(
                 &dir.join(format!(
