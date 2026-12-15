@@ -1,0 +1,10 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+const app = document.querySelector<HTMLDivElement>('#app')!;
+app.innerHTML = '<header data-tauri-drag-region>Lock In</header><button>Thu xuống khay</button>';
+const hide = () => invoke('park', {wakeAt:null});
+app.querySelector('button')!.onclick = hide;
+await listen('desktop', e => e.payload === 'hide' ? hide() : invoke('present', {compact:false, top:false, x:null, y:null}));
+const mode = await invoke<string>('ready');
+if (mode === 'auto') await hide();
+else await invoke('present', {compact:false, top:false, x:null, y:null});
