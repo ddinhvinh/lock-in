@@ -1,6 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod storage;
+
+#[link(name = "winmm")]
+extern "system" {
+    fn PlaySoundW(sound: *const u8, module: usize, flags: u32) -> i32;
+}
+#[tauri::command]
+fn chime() -> bool {
+    static BELL: &[u8] = include_bytes!("../chime.wav");
+    // SND_MEMORY | SND_ASYNC | SND_NODEFAULT. The embedded WAV has static lifetime.
+    unsafe { PlaySoundW(BELL.as_ptr(), 0, 0x0007) != 0 }
+}
 use std::{sync::Mutex, time::Duration};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -168,6 +179,7 @@ fn main() {
             present,
             autostart,
             tray_state,
+            chime,
             storage::read_data,
             storage::write_data
         ])

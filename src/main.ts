@@ -1,4 +1,11 @@
 import './styles.css';
+import './session.css';
+import {getCurrentWindow} from '@tauri-apps/api/window';
+import {focusView} from './screens/focus';
+import {breakView} from './screens/break';
+import {tick,finish,takeBreak,resolve,resumePrevious,advance} from './session';
+import {mmss,remaining,extend,toggle} from './timer';
+import {rollover} from './state';
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 
@@ -32,8 +39,13 @@ async function updateTray(){
  const d=day();
  await invoke('tray_state',{title:d?.status==='in_progress'?d.tasks[d.active!]?.title:null,canRest:!d||d.status==='planned'});
 }
+async function remember(){
+ if(!compact)return;
+ const {x,y}=await getCurrentWindow().outerPosition();
+ data.settings.windowPosition={x,y};
+}
 async function hide(){
- await persist();await updateTray();
+ await remember();await persist();await updateTray();
  await invoke('park',{wakeAt:nextWake(data,Date.now())});
 }
 async function present(){
@@ -46,10 +58,12 @@ function focusSlot(i:number){
 }
 async function render(show=false){
  const d=day(),now=Date.now(),wasCompact=compact;
- compact=false;
+ compact=d?.status==='in_progress'&&!settings;
+ app.classList.toggle('compact',compact);
  let body=welcome(data,now);
  if(d?.planning)body=planner(data,d,now,selected);
- if(d?.status==='in_progress')body=`<main><h1>${esc(d.tasks[d.active!].title)}</h1></main>`;
+ if(compact)body=d.timer?focusView(d,now):breakView(d,now);
+ if(d?.status==='done')body='<main><h1>Tổng kết buổi tối</h1></main>';
  app.innerHTML=header(!!d?.planning||settings,settings)+body;
  if(d?.planning&&!settings)focusSlot(selected);
  if(show||compact!==wasCompact)await present();
@@ -69,6 +83,24 @@ async function action(type:string,button?:HTMLElement) {
  if(type==='plan'){plan(data,now);selected=0;return commit()}
  if(type==='rest'){if(d&&d.status!=='planned')return;rest(data,now);return hide()}
  if(!d)return;
+ if(d.status==='in_progress'){
+  if(type==='finish'){
+   app.insertAdjacentHTML('beforeend','<div class="confirm"><section><h2>Kết thúc buổi tối?</h2><p>Việc chưa xong sẽ được gợi ý vào tối mai.</p><div><button class="secondary" data-action="cancel">Quay lại</button><button class="primary" data-action="end">Kết thúc</button></div></section></div>');return;
+  }
+  if(type==='cancel'){app.querySelector('.confirm')?.remove();return}
+  await remember();
+  if(type==='end')finish(d,now);
+  else if(d.timer){
+   if(type==='toggle')toggle(d.timer,now);
+   if(type==='more')extend(d.timer,10);
+   if(type==='done')takeBreak(d,now,data.settings.breakMinutes,true);
+  }else{
+   if(type==='previous')resumePrevious(d,now);
+   if(type==='skip')advance(d,now);
+   if(type==='done'||type==='carried'||type==='dropped')resolve(d,type,now);
+  }
+  return commit();
+ }
  if(type==='up'||type==='down'){
   const i=Number(button?.closest<HTMLElement>('[data-index]')?.dataset.index);
   const j=i+(type==='up'?-1:1);swap(d,i,j);selected=j;return commit();
@@ -107,22 +139,54 @@ app.addEventListener('click',event=>{
  const button=(event.target as Element).closest<HTMLButtonElement>('[data-action]');
  if(button&&!button.disabled)run(()=>action(button.dataset.action!,button));
 });
+async function ring(){
+ if(data.settings.soundEnabled) {
+   const ok=await invoke<boolean>('chime');
+   if(!ok)notice('Không phát được chuông.');
+ }
+}
+async function pulse(){
+ const now=Date.now();
+ if(dateKey(now)!==key){
+   rollover(data,now);key=dateKey(now);settings=false;
+   if(!due(data,now))return hide();
+   dayFor(data,now).promptedAt=now;
+   return commit(true);
+ }
+ const d=day();
+ if(due(data,now)){
+   dayFor(data,now).promptedAt=now;
+   await persist();
+   if(!settings)await present();
+ }
+ const time=app.querySelector('[data-time]');if(time)time.textContent=shortTime(now);
+ if(!d||d.status!=='in_progress')return;
+ if(tick(d,now,data.settings.breakMinutes)){
+   await remember();settings=false;await commit(true);await ring();return;
+ }
+ const digits=app.querySelector<HTMLElement>('.digits');if(!digits)return;
+ const ms=d.timer?remaining(d.timer,now):d.breakUntil!-now;
+ digits.textContent=mmss(ms);
+ const track=app.querySelector<HTMLElement>('.track div');
+ if(track&&d.timer)track.style.width=ms/d.timer.budgetMs*100+'%';
+}
 async function init(){
  const loaded=await load();data=loaded.data;
  await listen<string>('desktop',e=>run(()=>e.payload==='show'?render(true):action(e.payload)));
  const mode=await invoke<string>('ready');
  const now=Date.now();key=dateKey(now);
+ rollover(data,now);
+ const signal=tick(day(),now,data.settings.breakMinutes);
  const prompt=due(data,now);
  if(prompt)dayFor(data,now).promptedAt=now;
  let message=loaded.notice;
  try{await invoke('autostart',{enabled:data.settings.autostart})}catch{message='Chưa cập nhật được khởi động cùng Windows.'}
  if(mode==='rest')return action(mode);
- if(mode==='auto'&&!prompt&&!message)return hide();
+ if(mode==='auto'&&!prompt&&!message&&!signal)return hide();
  await commit(true);
+ if(signal)await ring();
  if(message)notice(message);
- setInterval(()=>{
- const time=app.querySelector('[data-time]');if(time)time.textContent=shortTime(Date.now());
- },1000);
+ setInterval(()=>run(pulse),500);
 }
 init().catch(async e=>{
  app.innerHTML=`<main style="padding-top:42px"><h1>Lock In</h1><p>${esc(String(e))}</p><button class="secondary" id="reload">Thử lại</button><button id="close" class="ghost">Thu xuống khay</button></main>`;

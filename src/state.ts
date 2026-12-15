@@ -1,3 +1,4 @@
+import {begin,finish} from './session';
 import {slots,type Data,type Day,type Settings} from './model';
 
 export const pad=(n:number)=>String(n).padStart(2,'0');
@@ -47,10 +48,20 @@ export function start(day:Day,now:number) {
  day.planning=false;day.status='in_progress';day.startedAt=new Date(now).toISOString();
  day.tasks=day.tasks.filter(t=>t.title.trim());
  for(const task of day.tasks){task.title=task.title.trim();task.status='pending'}
- day.active=0;
- const t=day.tasks[0];t.status='doing';
- const ms=t.plannedMinutes*60000;
- day.timer={budgetMs:ms,remainingMs:ms,endsAt:now+ms};
+ begin(day,0,now);
+}
+export function rollover(data:Data,now:number){
+ const today=dateKey(now);
+ for(const [key,d] of Object.entries(data.days)){
+  if(key>=today)continue;
+  if(d.status==='in_progress')finish(d,new Date(key+'T24:00:00').getTime());
+  if(d.status==='planned'){
+    d.status='skipped';d.planning=false;
+    d.tasks=d.tasks.filter(t=>t.title.trim());
+    for(const task of d.tasks)task.status='carried';
+  }
+  if(d.summary)d.summary=false;
+ }
 }
 export function nextWake(data:Data,now:number){
  const d=data.days[dateKey(now)];

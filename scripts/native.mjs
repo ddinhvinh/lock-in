@@ -49,6 +49,7 @@ try{
   await page.locator("#task0").fill("Học tiếng Anh");
   await page.locator("#task1").fill("Viết báo cáo");
   await page.locator("#task2").fill("Đọc sách");
+  for(const el of await page.locator('[data-length]').all()) await el.fill("1");
   await page.screenshot({path:join(dir,"plan.png")});
   await click("Thu xuống khay");await wait(1400);
   const today = ()=>Object.values(data().days).at(-1);
@@ -59,6 +60,26 @@ try{
   await wait(600);
   expect(today().status).toBe("in_progress");
   console.log("PASS: tray, restore, 3 slots, backup, start");
+  await page.screenshot({path:join(dir,"focus.png")});
+  await click("Tạm dừng");await wait(350);
+  expect(today().timer.endsAt).toBeNull();
+  await click("Tiếp tục");await wait(350);
+  await click("Thu xuống khay");await wait(1500);
+  const waitMs=today().timer.endsAt-Date.now();
+  console.log("Waiting for hidden timer",waitMs);
+  await wait(Math.max(0,waitMs));
+  page=await windowReady();
+  await page.getByText("Đã xong",{exact:true}).waitFor();
+  await page.screenshot({path:join(dir,"break.png")});
+  expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth&&document.body.scrollHeight<=innerHeight)).toBe(true);
+  await click("Dồn sang mai");await wait(400);await click("Bỏ qua nghỉ, làm tiếp");
+  await wait(600);expect(today().active).toBe(1);
+  await click("Xong việc này");await wait(400);await click("Bỏ qua nghỉ, làm tiếp");await wait(400);
+  await click("Thêm 10 phút");await wait(400);
+  expect(today().timer.budgetMs).toBe(660000);
+  await click("Xong việc này");await wait(500);
+  expect(today().status).toBe("done");
+  console.log("PASS: hidden expiry, carry, advance, extend, finish");
 } finally {
   if(app.exitCode===null) spawnSync("taskkill.exe",["/PID",String(app.pid),"/T","/F"],{windowsHide:true});
 }
