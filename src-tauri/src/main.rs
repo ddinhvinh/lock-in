@@ -12,7 +12,13 @@ fn chime() -> bool {
     // SND_MEMORY | SND_ASYNC | SND_NODEFAULT. The embedded WAV has static lifetime.
     unsafe { PlaySoundW(BELL.as_ptr(), 0, 0x0007) != 0 }
 }
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -23,6 +29,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 #[derive(Default)]
 struct Desktop {
+    quitting: AtomicBool,
     pending: Mutex<Option<String>>,
     wake: Mutex<Option<i64>>,
 }
@@ -52,8 +59,15 @@ fn open(app: &AppHandle, mode: &str) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-fn quit(app: AppHandle) {
-    app.exit(0);
+async fn quit(window: WebviewWindow) {
+    // Let WebView2 tear down its child windows before the native event loop exits.
+    window
+        .state::<Desktop>()
+        .quitting
+        .store(true, Ordering::SeqCst);
+    if window.destroy().is_err() {
+        window.app_handle().exit(0)
+    }
 }
 
 #[tauri::command]
@@ -263,12 +277,14 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("Lock In");
-    app.run(|_, event| {
+    app.run(|app, event| {
         if let RunEvent::ExitRequested {
             api, code: None, ..
         } = event
         {
-            api.prevent_exit();
+            if !app.state::<Desktop>().quitting.load(Ordering::SeqCst) {
+                api.prevent_exit();
+            }
         }
     });
 }
